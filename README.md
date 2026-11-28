@@ -1,6 +1,6 @@
-# EIS Backend – Milestone 1
+# EIS Analyzer – Backend (Step 1 + Step 2)
 
-ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → print
+ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → print / plot / JSON
 
 ## Folder structure
 ```
@@ -11,8 +11,12 @@ eis_milestone1/
 │   ├── models.py            # Pydantic message validation
 │   ├── impedance.py         # Z = V / I  (complex numbers)
 │   ├── sources.py           # RealSerialSource + SimulatedESP32 (same interface)
-│   └── acquisition.py       # run_measurement(): START_EIS -> collect -> eis_done
-├── tests/test_milestone1.py
+│   ├── acquisition.py       # run_measurement(): START_EIS -> collect -> eis_done
+│   ├── circuits.py          # Step 2: equivalent circuit models (Randles, CPE, Warburg, L)
+│   ├── analysis.py          # Step 2: spectrum, features, circuit fitting, AnalysisResult
+│   └── plotting.py          # Step 2: Nyquist + Bode PNG (matplotlib)
+├── tests/test_milestone1.py # Step 1 tests
+├── tests/test_analysis.py   # Step 2 tests
 └── esp32_firmware/eis_sim_sender/eis_sim_sender.ino
 ```
 
@@ -34,6 +38,45 @@ python main.py --simulate --bad-line     # garbage line එකක් skip වෙ
 pip install pytest
 python -m pytest -q
 ```
+
+## Step 2 – EIS analysis
+Measurement එක ඉවර වුණාම `main.py` ස්වයංක්‍රීයව analysis එක print කරනවා.
+```
+python main.py --simulate                                  # 5 points (ESP32 frequencies)
+python main.py --simulate --sim-points 25 --plot eis.png   # 25 points + Nyquist/Bode image
+python main.py --simulate --sim-points 25 --show            # image එක save කරලා open කරනවා
+python main.py --simulate --sim-points 30 --sim-cpe-n 0.85 --sim-warburg 0.01 --plot eis.png
+python main.py --simulate --model randles_cpe --json result.json
+```
+
+| Option | තේරුම |
+|---|---|
+| `--model auto` (default) | සියලු circuit models fit කරලා AICc අනුව හොඳම එක තෝරනවා |
+| `--model randles` ... | එක model එකක් පමණක් fit කරන්න (`--help` බලන්න) |
+| `--plot FILE.png` | Nyquist + Bode graph එක save කරනවා |
+| `--show` | Graph එක save කරලා (default `eis.png`) Photos app එකේ open කරනවා |
+| `--json FILE.json` | සම්පූර්ණ analysis එක JSON එකක් ලෙස (Step 3 database එකට මේ format එකම) |
+| `--sim-points N` | Simulator: 1000 Hz → 0.1 Hz දක්වා frequencies N ගණනක් |
+| `--sim-cpe-n`, `--sim-warburg`, `--sim-noise` | Simulator battery එකේ හැසිරීම වෙනස් කරන්න |
+
+**Analysis එකේ කොටස්:**
+1. **Spectrum** – invalid points අයින් කරනවා, එකම frequency එක දෙපාරක් ආවොත් average කරනවා, high → low frequency අනුව sort කරනවා.
+2. **Nyquist / Bode data** – `analysis.nyquist()`, `analysis.bode()` (Step 5 UI graphs වලට).
+3. **Features (model-free)** – Rs, Rct, peak frequency, tau, |Z| stats, min phase.
+4. **Circuit fitting** – `scipy.optimize.least_squares`, modulus-weighted, parameter ± error සමඟ.
+
+| Model | Circuit | කවදාද |
+|---|---|---|
+| `randles` | Rs + (Rct ‖ Cdl) | සරල semicircle |
+| `randles_cpe` | Rs + (Rct ‖ CPE) | "depressed" semicircle (සැබෑ cells) |
+| `randles_cpe_w` | Rs + (CPE ‖ (Rct + W)) | Low frequency diffusion tail (45°) |
+| `*_l` | ඉහත + series L | High frequency එකේ inductive (cables) |
+
+**Step 3 / 4 සඳහා:** `analysis.to_dict()` → database එකට save කරන format එක,
+`analysis.ml_features()` → ML model එකට දෙන features (keys model එක අනුව වෙනස් වෙන්නේ නැහැ).
+
+**සීමාවන්:** Rct නිවැරදිව ලැබෙන්න semicircle එක measure කරන frequency range එක ඇතුළේ තියෙන්න ඕනේ,
+ඒ වගේම noise එකට වඩා විශාල වෙන්න ඕනේ. Features කියන්නේ ඉක්මන් estimates; නිවැරදි values ලැබෙන්නේ fit එකෙන්.
 
 ## 4. Real ESP32 එකත් එක්ක
 1. Arduino IDE වලින් `esp32_firmware/eis_sim_sender/eis_sim_sender.ino` ESP32 එකට upload කරන්න.
@@ -60,6 +103,8 @@ python -m pytest -q
 - අලුත් measurement එකක් පටන් ගන්න කලින් පරණ sweep එකේ ඉතුරු lines අයින් කරනවා.
 - Firmware එකත් `STOP_EIS` handle කරන නිසා `.ino` එක ආයෙත් upload කරන්න ඕනේ.
 
-## ඊළඟ milestone
-`run_measurement(..., on_point=...)` callback එකේ `signals.new_eis_point.emit(point)` දාලා,
-එය QThread එකක ධාවනය කරලා PySide6 live Nyquist graph එකට සම්බන්ධ කරමු.
+## Validation fix (Step 2)
+ESP32 එකෙන් `NaN` / `Infinity` values ආවොත් දැන් validation එකේදීම reject වෙනවා (කලින් ඒවා pass වුණා).
+
+## ඊළඟ step
+Step 3 – SQLite database: measurement, points, analysis results save කිරීම සහ history load කිරීම.

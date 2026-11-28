@@ -22,3 +22,7 @@ dist/
 .idea/
 Thumbs.db
 .DS_Store
+
+# Step 2 test outputs (python main.py --plot eis.png --json result.json)
+eis*.png
+result*.json

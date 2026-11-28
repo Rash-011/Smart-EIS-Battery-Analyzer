@@ -11,19 +11,20 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Optional, Union
 
-from pydantic import BaseModel, Field, TypeAdapter
+from pydantic import BaseModel, Field, FiniteFloat, TypeAdapter
 
 
 class EISPoint(BaseModel):
     type: Literal["eis_point"]
     measurement_id: str
-    frequency_hz: float = Field(gt=0)
-    v_real: float
-    v_imag: float
-    i_real: float
-    i_imag: float
-    battery_voltage_v: Optional[float] = None
-    temperature_c: Optional[float] = None
+    # FiniteFloat rejects NaN and Infinity (json.loads would otherwise accept them)
+    frequency_hz: FiniteFloat = Field(gt=0)
+    v_real: FiniteFloat
+    v_imag: FiniteFloat
+    i_real: FiniteFloat
+    i_imag: FiniteFloat
+    battery_voltage_v: Optional[FiniteFloat] = None
+    temperature_c: Optional[FiniteFloat] = None
 
 
 class EISDone(BaseModel):

@@ -52,7 +52,11 @@ class RealSerialSource:
 
 class SimulatedESP32:
     """Pretends to be the ESP32. Impedance follows a Randles circuit:
+         Z(w) = Rs + 1 / ( Cdl*(j*w)^n + 1/(Rct + Zw) ),   Zw = sigma*(1-j)/sqrt(w)
+    With the defaults (n = 1, sigma = 0) this is the plain Randles circuit
          Z(w) = Rs + Rct / (1 + j*w*Rct*Cdl)
+    cpe_n < 1 gives a depressed semicircle (Cdl then acts as the CPE "Q");
+    sigma > 0 adds a Warburg diffusion tail at low frequency.
     V is produced as V = Z * I so the backend can recover Z = V / I.
     """
 
@@ -62,6 +66,8 @@ class SimulatedESP32:
         rs: float = 0.025,
         rct: float = 0.080,
         cdl: float = 0.0199,        # -> peak at ~100 Hz, tau ~ 1.6 ms
+        cpe_n: float = 1.0,         # 1.0 = ideal capacitor
+        sigma: float = 0.0,         # Warburg coefficient, 0 = no diffusion tail
         i_amp: float = 0.1,
         noise: float = 0.01,        # 1 % relative noise
         delay_s: float = 0.15,      # pause between points, like a real sweep
@@ -70,6 +76,7 @@ class SimulatedESP32:
     ):
         self.frequencies = list(frequencies)
         self.rs, self.rct, self.cdl, self.i_amp = rs, rct, cdl, i_amp
+        self.cpe_n, self.sigma = cpe_n, sigma
         self.noise = noise
         self.delay_s = delay_s
         self.inject_bad_line = inject_bad_line
@@ -102,13 +109,18 @@ class SimulatedESP32:
         time.sleep(0.05)
         return None
 
+    def impedance(self, frequency_hz: float) -> complex:
+        """True (noise-free) impedance of the simulated battery."""
+        w = 2 * math.pi * frequency_hz
+        zw = self.sigma * (1 - 1j) / math.sqrt(w)
+        return self.rs + 1 / (self.cdl * (1j * w) ** self.cpe_n + 1 / (self.rct + zw))
+
     def _build_sweep(self) -> list:
         self._counter += 1
         mid = f"M{self._counter:03d}"
         lines = []
         for i, f in enumerate(self.frequencies):
-            w = 2 * math.pi * f
-            z = self.rs + self.rct / (1 + 1j * w * self.rct * self.cdl)
+            z = self.impedance(f)
             z *= 1 + self._rng.gauss(0, self.noise)
             current = complex(self.i_amp, 0)
             voltage = z * current
