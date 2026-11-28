@@ -1,0 +1,24 @@
+# Python virtual environment (each computer creates its own)
+.venv/
+venv/
+
+# Python cache files
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Local data (measurement database, exports) - added in later steps
+*.db
+*.sqlite
+exports/
+
+# Build output (Step 7 installer)
+build/
+dist/
+*.spec
+
+# Editor / OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
