@@ -1,4 +1,4 @@
-"""ESP32 (or simulator) -> JSON -> Impedance -> EIS analysis -> print.
+"""ESP32 (or simulator) -> JSON -> Impedance -> EIS analysis -> print -> save.
 
     python main.py --simulate                 # no hardware needed
     python main.py --simulate --bad-line      # also test garbage handling
@@ -10,6 +10,11 @@ Step 2 (analysis) options:
     python main.py --simulate --sim-points 30 --sim-cpe-n 0.85 --sim-warburg 0.01
     python main.py --simulate --model randles_cpe --json result.json
 
+Step 3 (database) options - every measurement is saved automatically:
+    python main.py --simulate --battery "Cell A" --note "after 100 cycles"
+    python main.py --simulate --no-save
+    python history.py                          # list saved measurements
+
 Press Ctrl+C during a sweep to stop it (sends STOP_EIS to the device).
 """
 from __future__ import annotations
@@ -19,12 +24,14 @@ import json
 import logging
 import math
 import os
-import subprocess
+import sqlite3
 import sys
 
 from eis.acquisition import MeasurementCancelled, MeasurementError, run_measurement
 from eis.analysis import AnalysisError, AnalysisResult, analyze_measurement
 from eis.circuits import MODELS
+from eis.plotting import open_file
+from eis.storage import DatabaseError, EISDatabase, utc_now
 from eis.impedance import ImpedancePoint
 from eis.sources import RealSerialSource, SimulatedESP32
 
@@ -90,6 +97,12 @@ def main() -> int:
                     help="open the plot after saving it (uses eis.png if --plot is not given)")
     ap.add_argument("--json", metavar="FILE.json", help="save the full analysis as JSON")
     ap.add_argument("--no-analysis", action="store_true", help="only print the raw points")
+    db = ap.add_argument_group("database options")
+    db.add_argument("--db", metavar="FILE.db",
+                    help="database file (default: %%LOCALAPPDATA%%\\EISAnalyzer\\eis_database.db)")
+    db.add_argument("--no-save", action="store_true", help="do not save this measurement")
+    db.add_argument("--battery", metavar="NAME", help="battery name (created if new)")
+    db.add_argument("--note", metavar="TEXT", help="note to save with the measurement")
     sim = ap.add_argument_group("simulator options")
     sim.add_argument("--sim-points", type=int, metavar="N",
                      help="N log-spaced frequencies 1000 Hz -> 0.1 Hz (default: 5 points 1000 -> 1 Hz)")
@@ -101,6 +114,12 @@ def main() -> int:
                      help="relative noise (default 0.01 = 1 %%)")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
+
+    for stream in (sys.stdout, sys.stderr):  # never crash on unprintable characters
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
 
     logging.basicConfig(level=logging.INFO if args.verbose else logging.WARNING,
                         format="%(levelname)s: %(message)s")
@@ -124,6 +143,7 @@ def main() -> int:
             print("Sending START_EIS ...  (Ctrl+C to stop)\n")
             print(HEADER)
             print("-" * len(HEADER))
+            started_at = utc_now()
             try:
                 result = run_measurement(source, timeout_s=args.timeout, on_point=print_point)
             except KeyboardInterrupt:
@@ -145,45 +165,48 @@ def main() -> int:
           f"{result.skipped_lines} skipped line(s), "
           f"battery {result.battery_voltage_v} V, temperature {result.temperature_c} C")
 
-    if args.no_analysis:
-        return 0
-    try:
-        analysis = analyze_measurement(result, model=args.model)
-    except AnalysisError as exc:
-        print(f"\nAnalysis not possible: {exc}", file=sys.stderr)
-        return 3
-    print_analysis(analysis)
+    exit_code = 0
+    analysis = None
+    if not args.no_analysis:
+        try:
+            analysis = analyze_measurement(result, model=args.model)
+            print_analysis(analysis)
+        except AnalysisError as exc:
+            print(f"\nAnalysis not possible: {exc}", file=sys.stderr)
+            exit_code = 3
+
+    # Save first, so the measurement is kept even if plotting fails later.
+    if not args.no_save:
+        try:
+            database = EISDatabase(args.db)
+            battery_id = database.get_or_create_battery(args.battery) if args.battery else None
+            source_label = "simulator" if args.simulate else args.port
+            mid = database.save_measurement(result, analysis, battery_id=battery_id,
+                                            source=source_label, notes=args.note,
+                                            measured_at=started_at)
+            print(f"\nSaved as measurement #{mid} in {database.path}")
+        except (DatabaseError, sqlite3.Error, OSError, ValueError) as exc:
+            print(f"\nCould not save to the database: {exc}", file=sys.stderr)
+            exit_code = exit_code or 4
+
+    if analysis is None:
+        return exit_code
 
     if args.json:
         with open(args.json, "w", encoding="utf-8") as fh:
             json.dump(analysis.to_dict(), fh, indent=2)
-        print(f"\nSaved analysis to {args.json}")
+        print(f"Saved analysis to {args.json}")
     plot_path = args.plot or ("eis.png" if args.show else None)
     if plot_path:
         try:
             from eis.plotting import save_plot
             save_plot(analysis, plot_path)
             print(f"Saved plot to {os.path.abspath(plot_path)}")
+            if args.show:
+                open_file(plot_path)
         except ImportError:
             print("Plot skipped: install matplotlib (pip install matplotlib)", file=sys.stderr)
-            return 0
-        if args.show:
-            open_file(plot_path)
-    return 0
-
-
-def open_file(path: str) -> None:
-    """Open a file with the computer's default program (e.g. Photos on Windows)."""
-    try:
-        if sys.platform.startswith("win"):
-            os.startfile(os.path.abspath(path))  # type: ignore[attr-defined]
-        elif sys.platform == "darwin":
-            subprocess.Popen(["open", path])
-        else:
-            subprocess.Popen(["xdg-open", path])
-    except OSError as exc:
-        print(f"Could not open {path} automatically ({exc}); open it yourself.",
-              file=sys.stderr)
+    return exit_code
 
 
 if __name__ == "__main__":

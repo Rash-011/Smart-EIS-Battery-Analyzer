@@ -462,3 +462,6 @@ def _clean(obj):
     if isinstance(obj, np.integer):
         return int(obj)
     return obj
+
+
+json_safe = _clean  # public name, used by the database (Step 3)

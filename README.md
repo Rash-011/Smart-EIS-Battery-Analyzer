@@ -1,11 +1,12 @@
-# EIS Analyzer – Backend (Step 1 + Step 2)
+# EIS Analyzer – Backend (Step 1 + 2 + 3)
 
-ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → print / plot / JSON
+ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → SQLite database
 
 ## Folder structure
 ```
 eis_milestone1/
-├── main.py                  # entry point (CLI)
+├── main.py                  # measure + analyse + save (CLI)
+├── history.py               # Step 3: saved measurements බලන්න / export / delete
 ├── requirements.txt
 ├── eis/
 │   ├── models.py            # Pydantic message validation
@@ -14,9 +15,12 @@ eis_milestone1/
 │   ├── acquisition.py       # run_measurement(): START_EIS -> collect -> eis_done
 │   ├── circuits.py          # Step 2: equivalent circuit models (Randles, CPE, Warburg, L)
 │   ├── analysis.py          # Step 2: spectrum, features, circuit fitting, AnalysisResult
-│   └── plotting.py          # Step 2: Nyquist + Bode PNG (matplotlib)
+│   ├── plotting.py          # Step 2: Nyquist + Bode PNG (matplotlib)
+│   └── storage.py           # Step 3: SQLite database (EISDatabase)
 ├── tests/test_milestone1.py # Step 1 tests
 ├── tests/test_analysis.py   # Step 2 tests
+├── tests/test_storage.py    # Step 3 tests
+├── tests/conftest.py        # tests වලට වෙනම temporary database එකක්
 └── esp32_firmware/eis_sim_sender/eis_sim_sender.ino
 ```
 
@@ -103,8 +107,46 @@ python main.py --simulate --model randles_cpe --json result.json
 - අලුත් measurement එකක් පටන් ගන්න කලින් පරණ sweep එකේ ඉතුරු lines අයින් කරනවා.
 - Firmware එකත් `STOP_EIS` handle කරන නිසා `.ino` එක ආයෙත් upload කරන්න ඕනේ.
 
+## Step 3 – Database (SQLite)
+Measurement එකක් ඉවර වුණාම **ස්වයංක්‍රීයව save වෙනවා** (points + analysis).
+
+**Database file එක කොහෙද?** `%LOCALAPPDATA%\EISAnalyzer\eis_database.db`
+(උදා: `C:\Users\rasik\AppData\Local\EISAnalyzer\eis_database.db`). `python history.py info` එකෙන් බලන්න.
+Install කරපු program එකකට Program Files ඇතුළේ ලියන්න බැරි නිසා data තියන්නේ මෙතැන.
+
+```
+python main.py --simulate --battery "Cell A" --note "after 100 cycles"
+python main.py --simulate --no-save              # save කරන්නේ නැහැ
+python main.py --simulate --db test.db           # වෙනත් database file එකක්
+
+python history.py                                # අන්තිම measurements 20
+python history.py show 1                         # #1 එකේ points + analysis
+python history.py show 1 --show                  # #1 එකේ graph එක open කරනවා
+python history.py export 1 m1.csv                # #1 එකේ points → CSV (Excel)
+python history.py export-all all.csv             # සියල්ල එක CSV එකක (ML training table)
+python history.py label 1 --soh 93 --cycle 120   # දන්නා SOH/SOC/RUL (ML training සඳහා)
+python history.py label 1 --clear
+python history.py delete 1
+python history.py batteries
+python history.py info
+```
+
+| Table | තියෙන්නේ |
+|---|---|
+| `batteries` | Battery නම, chemistry, capacity |
+| `measurements` | වෙලාව, battery, voltage, temperature, status, notes, දන්නා SOH/SOC/RUL (`ref_*`) |
+| `eis_points` | Frequency, Z_real, Z_imag, \|Z\|, phase (ආපු පිළිවෙලටම) |
+| `analysis_results` | Step 2 features, circuit fit, ML features (JSON) |
+| `predictions` | Step 4 SOH/SOC/RUL + model version (දැනට හිස්) |
+
+- Measurement එකක් delete කළාම එහි points, analysis, predictions ත් delete වෙනවා.
+- Save කිරීම **all-or-nothing**: අතරමග error එකක් ආවොත් භාගයක් save වෙන්නේ නැහැ.
+- `schema_version`: app එකේ අලුත් version එකකදී database එක data නැති නොවී upgrade වෙනවා.
+- `export-all` CSV එකේ `feat_*` = ML inputs, `ref_*` = ML training answers (Step 4).
+- Tests කවදාවත් ඔයාගේ ඇත්ත database එකට ලියන්නේ නැහැ (`tests/conftest.py`).
+
 ## Validation fix (Step 2)
 ESP32 එකෙන් `NaN` / `Infinity` values ආවොත් දැන් validation එකේදීම reject වෙනවා (කලින් ඒවා pass වුණා).
 
 ## ඊළඟ step
-Step 3 – SQLite database: measurement, points, analysis results save කිරීම සහ history load කිරීම.
+Step 4 – ML prediction service: features → SOH / SOC / RUL, predictions database එකට save කිරීම.

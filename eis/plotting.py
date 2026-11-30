@@ -4,7 +4,26 @@ This is only a quick check for Step 2; the live graphs come in the Step 5 UI.
 """
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
+
 from .analysis import AnalysisResult
+
+
+def open_file(path: str) -> None:
+    """Open a file with the computer's default program (e.g. Photos on Windows)."""
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(os.path.abspath(path))  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path], stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+    except OSError as exc:
+        print(f"Could not open {path} automatically ({exc}); open it yourself.",
+              file=sys.stderr)
 
 
 def save_plot(analysis: AnalysisResult, path: str) -> None:
