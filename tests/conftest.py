@@ -1,5 +1,10 @@
 """Shared test setup."""
+import os
+
 import pytest
+
+# UI tests draw into memory instead of opening real windows (must be set before Qt starts).
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture(autouse=True)

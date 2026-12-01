@@ -1,10 +1,15 @@
-# EIS Analyzer – Backend (Step 1 + 2 + 3 + 4)
+# EIS Analyzer (Step 1 – 5)
 
-ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → ML predictions (SOH / SOC / RUL) → SQLite database
+ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → ML predictions (SOH / SOC / RUL) → SQLite database → PySide6 desktop UI
 
 ## Folder structure
 ```
 eis_milestone1/
+├── app.py                   # Step 5: desktop app  (python app.py)
+├── ui/                      # Step 5: PySide6 UI
+│   ├── main_window.py       #   window: source, Start/Stop, live plots, points table
+│   ├── worker.py            #   measurement in a background thread (Qt signals)
+│   └── plots.py             #   live Nyquist + Bode plots (pyqtgraph)
 ├── main.py                  # measure + analyse + save (CLI)
 ├── history.py               # Step 3: saved measurements බලන්න / export / delete
 ├── ml_training/             # Step 4: datasets → features → models (app එකෙන් වෙනම)
@@ -28,6 +33,7 @@ eis_milestone1/
 ├── tests/test_analysis.py   # Step 2 tests
 ├── tests/test_storage.py    # Step 3 tests
 ├── tests/test_ml_features.py, tests/test_prediction.py   # Step 4 tests
+├── tests/test_ui.py         # Step 5 tests (pytest-qt)
 ├── tests/conftest.py        # tests වලට වෙනම temporary database එකක්
 └── esp32_firmware/eis_sim_sender/eis_sim_sender.ino
 ```
@@ -47,9 +53,10 @@ python main.py --simulate --bad-line     # garbage line එකක් skip වෙ
 
 ## 3. Unit tests
 ```
-pip install pytest
+pip install -r requirements-dev.txt      # pytest + pytest-qt
 python -m pytest -q
 ```
+UI tests windows open කරන්නේ නැතුව memory එකේ run වෙනවා (`QT_QPA_PLATFORM=offscreen`, `tests/conftest.py`).
 
 ## Step 2 – EIS analysis
 Measurement එක ඉවර වුණාම `main.py` ස්වයංක්‍රීයව analysis එක print කරනවා.
@@ -191,8 +198,22 @@ Simulator එකේ default noise 1 % (`--sim-noise 0.002` වලින් හ�
 **Models train කිරීම:** [`ml_training/README.md`](ml_training/README.md) (computer එකේ) හෝ
 [`colab/README.md`](colab/README.md) (Google Colab notebooks). දෙකම එකම `models/<task>/` bundles හදනවා.
 
+## Step 5 – Desktop UI (PySide6)
+```
+pip install -r requirements.txt          # PySide6-Essentials + pyqtgraph අලුතෙන්
+python app.py
+```
+- **Source:** *Simulator* (Randles circuit එක, නැත්නම් `samples/` වල ඇත්ත battery spectrum එකක්; points 5 හෝ 25)
+  හෝ *ESP32 (USB serial)* – COM port එක තෝරන්න (**↻ Refresh** = ports ආයෙත් හොයනවා).
+- **▶ Start (F5)** → points එකින් එක එද්දී Nyquist, Bode (|Z|, phase) සහ table එක live update වෙනවා (අන්තිම point එක තැඹිලි).
+- **■ Stop (Esc)** → ESP32 එකට `STOP_EIS` යවනවා; එතෙක් ආපු points තියාගන්නවා.
+- Errors (port busy / හම්බෙන්නේ නැහැ / timeout) window එකේ උඩ රතු message එකක් ලෙස – app එක crash වෙන්නේ නැහැ.
+- Measurement එක **වෙනම thread එකක** (`ui/worker.py`, QThread) run වෙන නිසා window එක කවදාවත් freeze වෙන්නේ නැහැ.
+  Worker එක widgets අල්ලන්නේ නැහැ – Qt signals (`point`, `finished`, `cancelled`, `failed`, `done`) විතරක් යවනවා.
+- Impedance ඔක්කොම **mΩ** වලින් (Nyquist axes දෙකම එකම unit එක – semicircle එක හරි හැඩෙන් පේනවා).
+
 ## Validation fix (Step 2)
 ESP32 එකෙන් `NaN` / `Infinity` values ආවොත් දැන් validation එකේදීම reject වෙනවා (කලින් ඒවා pass වුණා).
 
 ## ඊළඟ step
-Step 5 – PySide6 UI skeleton + live graphs (Nyquist / Bode real time).
+Step 6 – Full UI integration: analysis results + fitted curve, SOH / SOC / RUL cards, database save, history tab, export.
