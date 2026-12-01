@@ -1,0 +1,169 @@
+{
+  "name": "rul_cambridge",
+  "version": "1.0.0",
+  "created_at": "2026-11-30T18:14:02+00:00",
+  "target": "rul_cycles",
+  "target_label": "Remaining useful life",
+  "unit": "cycles",
+  "feature_set": "esp32_5_analysis",
+  "feature_names": [
+    "rs_estimate_ohm",
+    "rct_estimate_ohm",
+    "peak_frequency_hz",
+    "peak_neg_zimag_ohm",
+    "tau_estimate_s",
+    "z_real_low_freq_ohm",
+    "mean_impedance_ohm",
+    "max_impedance_ohm",
+    "min_impedance_ohm",
+    "min_phase_deg",
+    "fit_rs_ohm",
+    "fit_rct_ohm",
+    "fit_tau_s",
+    "fit_rel_error_pct"
+  ],
+  "frequencies_hz": [
+    1000.0,
+    500.0,
+    100.0,
+    10.0,
+    1.0
+  ],
+  "needs_temperature": false,
+  "model_type": "extra_trees",
+  "battery_profile": {
+    "id": "coin_lco_45mah",
+    "name": "Coin cell, LiCoO2, 45 mAh",
+    "description": "Zhang et al. 2020 (Nat. Commun. 11, 1706): Eunicell LR2032 LiCoO2/graphite coin cells, 45 mAh, cycled at 25/35/45 C, EIS at full charge (state V)",
+    "chemistry": "LiCoO2/graphite",
+    "form_factor": "coin (LR2032)",
+    "nominal_capacity_ah": 0.045,
+    "source": "https://doi.org/10.5281/zenodo.3633835"
+  },
+  "training_data": {
+    "dataset": "cambridge",
+    "description": "Zhang et al. 2020 (Nat. Commun. 11, 1706): Eunicell LR2032 LiCoO2/graphite coin cells, 45 mAh, cycled at 25/35/45 C, EIS at full charge (state V)",
+    "cells": [
+      "25C01",
+      "25C02",
+      "25C03",
+      "25C05",
+      "25C06",
+      "25C07",
+      "35C01",
+      "35C02",
+      "45C01",
+      "45C02"
+    ],
+    "n_samples": 1331,
+    "target_range": [
+      0.0,
+      217.0
+    ],
+    "feature_ranges": {
+      "rs_estimate_ohm": [
+        0.36879147298686554,
+        1.8642776368492204
+      ],
+      "rct_estimate_ohm": [
+        0.2320007331971461,
+        1.0862774493295808
+      ],
+      "peak_frequency_hz": [
+        11.375918022269106,
+        103.38475555685426
+      ],
+      "peak_neg_zimag_ohm": [
+        0.07902161736715449,
+        0.31101080500175315
+      ],
+      "tau_estimate_s": [
+        0.0015394430468462195,
+        0.013990514240726691
+      ],
+      "z_real_low_freq_ohm": [
+        0.7144859166990897,
+        2.104838297065498
+      ],
+      "mean_impedance_ohm": [
+        0.5385298092069771,
+        1.980425305856928
+      ],
+      "max_impedance_ohm": [
+        0.7153215578997513,
+        2.1050230120223707
+      ],
+      "min_impedance_ohm": [
+        0.37489017121264123,
+        1.8649359156783953
+      ],
+      "min_phase_deg": [
+        -18.46274553562988,
+        -2.357085835846342
+      ],
+      "fit_rs_ohm": [
+        0.2228608152082576,
+        1.813752604945295
+      ],
+      "fit_rct_ohm": [
+        0.2970848416168863,
+        1.8400902280177869
+      ],
+      "fit_tau_s": [
+        0.0015536387736524112,
+        0.02249737599567227
+      ],
+      "fit_rel_error_pct": [
+        0.3946014058225115,
+        2.69527715074996
+      ]
+    },
+    "feature_median": {
+      "rs_estimate_ohm": 0.4677813280814196,
+      "rct_estimate_ohm": 0.4316349609382085,
+      "peak_frequency_hz": 32.719821302338104,
+      "peak_neg_zimag_ohm": 0.1284287226580455,
+      "tau_estimate_s": 0.00486417519280652,
+      "z_real_low_freq_ohm": 1.0879566798929923,
+      "mean_impedance_ohm": 0.7853148727164828,
+      "max_impedance_ohm": 1.089343614686099,
+      "min_impedance_ohm": 0.48070666721332667,
+      "min_phase_deg": -11.92856014947425,
+      "fit_rs_ohm": 0.40249269250938124,
+      "fit_rct_ohm": 0.5527082910704598,
+      "fit_tau_s": 0.003685469451055564,
+      "fit_rel_error_pct": 1.5549005329825374
+    },
+    "feature_iqr": {
+      "rs_estimate_ohm": 0.09657581931177489,
+      "rct_estimate_ohm": 0.5179089939653188,
+      "peak_frequency_hz": 29.866262473292238,
+      "peak_neg_zimag_ohm": 0.15522665612670267,
+      "tau_estimate_s": 0.003593985001292265,
+      "z_real_low_freq_ohm": 0.4451860316553127,
+      "mean_impedance_ohm": 0.16691441699910603,
+      "max_impedance_ohm": 0.44896345672760085,
+      "min_impedance_ohm": 0.0901593503070035,
+      "min_phase_deg": 7.293439775929144,
+      "fit_rs_ohm": 0.1912194104191427,
+      "fit_rct_ohm": 0.7761672717312565,
+      "fit_tau_s": 0.0016535341600533494,
+      "fit_rel_error_pct": 0.3465623513609808
+    }
+  },
+  "validation": {
+    "mae": 20.843017912013465,
+    "rmse": 27.990573629513516,
+    "r2": 0.7044689779596023,
+    "max_abs_err": 87.40613191438192,
+    "method": "leave-one-cell-out",
+    "worst_cell": "25C07",
+    "worst_cell_mae": 59.83915764082252
+  },
+  "libraries": {
+    "python": "3.13.18",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.3",
+    "joblib": "1.6.0"
+  }
+}

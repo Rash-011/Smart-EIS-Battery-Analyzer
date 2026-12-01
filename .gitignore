@@ -26,3 +26,15 @@ Thumbs.db
 # Step 2 test outputs (python main.py --plot eis.png --json result.json)
 eis*.png
 result*.json
+
+# ML training: parsed data cache and bulky intermediate results (re-creatable)
+ml_training/cache/
+ml_training/reports/*.npz
+ml_training/reports/*.log
+
+# Colab: data package and files created when the notebooks run locally
+colab/EIS_Colab.zip
+colab/eis_colab/
+colab/exported_models/
+colab/rebuilt/
+colab/*_models.zip

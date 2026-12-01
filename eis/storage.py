@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Union
+from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 
 from . import __version__
 from .acquisition import MeasurementResult
@@ -179,6 +179,9 @@ class MeasurementSummary:
     soh_percent: Optional[float]
     soc_percent: Optional[float]
     rul_cycles: Optional[float]
+    # latest predictions marked APPROXIMATE (battery outside the model's training data),
+    # e.g. ("soh_percent", "rul_cycles")
+    approximate: Tuple[str, ...] = ()
 
 
 @dataclass
@@ -475,7 +478,8 @@ class EISDatabase:
         SELECT m.id, m.device_measurement_id, m.measured_at, b.name AS battery_name, m.source,
                m.status, m.n_points, m.battery_voltage_v, m.temperature_c,
                a.model, a.rel_error_pct, a.fit_rs_ohm, a.fit_rct_ohm,
-               p.soh_percent, p.soc_percent, p.rul_cycles
+               p.soh_percent, p.soc_percent, p.rul_cycles,
+               p.details_json AS prediction_details_json
         FROM measurements m
         LEFT JOIN batteries b ON b.id = m.battery_id
         LEFT JOIN analysis_results a ON a.id =
@@ -495,7 +499,7 @@ class EISDatabase:
         args += [limit, offset]
         with self._connect() as conn:
             rows = conn.execute(sql, args).fetchall()
-        return [MeasurementSummary(**dict(r)) for r in rows]
+        return [_summary_from_row(r) for r in rows]
 
     def count_measurements(self, battery_id: Optional[int] = None) -> int:
         with self._connect() as conn:
@@ -607,6 +611,20 @@ def _analysis_from_row(row: sqlite3.Row) -> Dict[str, Any]:
         "notes": json.loads(row["notes_json"]),
         "warnings": json.loads(row["warnings_json"]),
     }
+
+
+def _summary_from_row(row: sqlite3.Row) -> MeasurementSummary:
+    d = dict(row)
+    details = d.pop("prediction_details_json", None)
+    approximate: Tuple[str, ...] = ()
+    if details:
+        try:
+            preds = json.loads(details).get("predictions") or {}
+            approximate = tuple(k for k, v in preds.items()
+                                if isinstance(v, dict) and v.get("reliable") is False)
+        except (ValueError, AttributeError):        # details written by something else
+            pass
+    return MeasurementSummary(**d, approximate=approximate)
 
 
 def _prediction_from_row(row: sqlite3.Row) -> Dict[str, Any]:

@@ -1,12 +1,16 @@
-# EIS Analyzer – Backend (Step 1 + 2 + 3)
+# EIS Analyzer – Backend (Step 1 + 2 + 3 + 4)
 
-ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → SQLite database
+ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → ML predictions (SOH / SOC / RUL) → SQLite database
 
 ## Folder structure
 ```
 eis_milestone1/
 ├── main.py                  # measure + analyse + save (CLI)
 ├── history.py               # Step 3: saved measurements බලන්න / export / delete
+├── ml_training/             # Step 4: datasets → features → models (app එකෙන් වෙනම)
+├── models/                  # Step 4: trained model bundles (model.joblib + model_card.json)
+├── colab/                   # Step 4: Google Colab training notebooks (instructor සඳහා)
+├── samples/                 # Step 4: real battery spectra (දන්නා SOH/SOC/RUL) – simulator demo
 ├── requirements.txt
 ├── eis/
 │   ├── models.py            # Pydantic message validation
@@ -16,10 +20,14 @@ eis_milestone1/
 │   ├── circuits.py          # Step 2: equivalent circuit models (Randles, CPE, Warburg, L)
 │   ├── analysis.py          # Step 2: spectrum, features, circuit fitting, AnalysisResult
 │   ├── plotting.py          # Step 2: Nyquist + Bode PNG (matplotlib)
-│   └── storage.py           # Step 3: SQLite database (EISDatabase)
+│   ├── storage.py           # Step 3: SQLite database (EISDatabase)
+│   ├── features.py          # Step 4: spectrum → ML features (training + app + Colab එකම code)
+│   ├── prediction.py        # Step 4: PredictionService – models load කරලා SOH/SOC/RUL
+│   └── samples.py           # Step 4: spectrum CSV files read/write
 ├── tests/test_milestone1.py # Step 1 tests
 ├── tests/test_analysis.py   # Step 2 tests
 ├── tests/test_storage.py    # Step 3 tests
+├── tests/test_ml_features.py, tests/test_prediction.py   # Step 4 tests
 ├── tests/conftest.py        # tests වලට වෙනම temporary database එකක්
 └── esp32_firmware/eis_sim_sender/eis_sim_sender.ino
 ```
@@ -145,8 +153,46 @@ python history.py info
 - `export-all` CSV එකේ `feat_*` = ML inputs, `ref_*` = ML training answers (Step 4).
 - Tests කවදාවත් ඔයාගේ ඇත්ත database එකට ලියන්නේ නැහැ (`tests/conftest.py`).
 
+## Step 4 – ML predictions (SOH / SOC / RUL)
+`models/` folder එක තියෙනවා නම් හැම measurement එකකටම predictions **automatically** හැදිලා database එකට save වෙනවා.
+```
+pip install -r requirements.txt                    # scikit-learn 1.9.1 + joblib අලුතෙන්
+python main.py --list-profiles                     # models දන්නා battery වර්ග
+python main.py --simulate --sim-spectrum samples/dib_C02_soh95_soc70.csv
+                                                   # ඇත්ත 21700 battery spectrum එකක් replay -> [known: ...] එක්ක සසඳන්න
+python main.py --simulate --sim-spectrum samples/coin_35C02_cycle26_soh91.csv     # coin cell -> SOH + RUL
+python main.py --simulate                          # circuit simulator -> "APPROXIMATE" (training data වලට නොගැලපේ)
+python main.py --simulate --profile lgm50_21700_nmc811   # battery වර්ගය ඔයාම තෝරන්න
+python main.py --simulate --no-predict
+python history.py                                  # list: SOH / SOC / RUL columns (~ = APPROXIMATE)
+python history.py show 1                           # saved prediction + battery type
+```
+
+**වැඩ කරන විදිහ** (`eis/prediction.py`):
+1. Spectrum → features (`eis/features.py` – training එකේ පාවිච්චි කළ **එකම** code එක).
+2. **Battery profile:** හැම model එකක්ම train කළේ එක battery වර්ගයකින්. Measurement එකට වඩාත්ම සමාන
+   training data තියෙන profile එක auto-select වෙනවා (හෝ `--profile`).
+3. ඒ profile එකේ models වලින් SOH / SOC / RUL + "typical error" (leave-one-cell-out MAE).
+4. Features training range එකෙන් එළියේ නම් → **APPROXIMATE** (වෙනත් battery වර්ගයක් වෙන්න පුළුවන්).
+
+| Battery profile | Predicts | Typical error (5 ESP32 frequencies, unseen cells) |
+|---|---|---|
+| `lgm50_21700_nmc811` – 21700 NMC811, 5 Ah | SOH, SOC | SOH ±1.2 %, SOC ±5.5 % |
+| `liion_16mohm` – Li-ion ~16 mΩ (8 cells) | SOH, SOC | SOH ±1.7 %, SOC ±9.2 % |
+| `coin_lco_45mah` – LiCoO₂ coin cell, 45 mAh | SOH, RUL | SOH ±3.6 %, RUL ±21 cycles |
+
+Auto-select එක battery වර්ගය හරියටම තෝරනවා: 21700 100 %, coin 100 %, 8-cell 94 % (වැරදුණු 6 % ම "APPROXIMATE" ලෙස පෙන්නනවා).
+
+**Hardware requirement (වැදගත්):** SOH prediction එක measurement noise එකට ගොඩක් sensitive.
+25 mΩ cell එකක: |Z| noise 1 % → SOH ±2–3 % වෙනස් වෙනවා; noise ≤ 0.2 % (≈ 0.05 mΩ) → SOH ±0.5–0.8 %.
+Real ESP32 එකේ 4-wire (Kelvin) connection + sweeps කිහිපයක average එක අවශ්‍යයි (`tests/test_prediction.py::test_hardware_noise_requirement`).
+Simulator එකේ default noise 1 % (`--sim-noise 0.002` වලින් හොඳ hardware එකක් simulate කරන්න).
+
+**Models train කිරීම:** [`ml_training/README.md`](ml_training/README.md) (computer එකේ) හෝ
+[`colab/README.md`](colab/README.md) (Google Colab notebooks). දෙකම එකම `models/<task>/` bundles හදනවා.
+
 ## Validation fix (Step 2)
 ESP32 එකෙන් `NaN` / `Infinity` values ආවොත් දැන් validation එකේදීම reject වෙනවා (කලින් ඒවා pass වුණා).
 
 ## ඊළඟ step
-Step 4 – ML prediction service: features → SOH / SOC / RUL, predictions database එකට save කිරීම.
+Step 5 – PySide6 UI skeleton + live graphs (Nyquist / Bode real time).

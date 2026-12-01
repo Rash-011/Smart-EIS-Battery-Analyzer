@@ -45,6 +45,14 @@ def fmt(value, spec: str = ".4g", empty: str = "-") -> str:
     return format(value, spec)
 
 
+def predicted(row, key: str, spec: str) -> str:
+    """Latest predicted value; '~' in front when it was marked APPROXIMATE."""
+    value = getattr(row, key)
+    if value is None:
+        return "-"
+    return ("~" if key in row.approximate else "") + format(value, spec)
+
+
 def cmd_list(db: EISDatabase, args) -> int:
     battery_id = None
     if args.battery:
@@ -58,17 +66,22 @@ def cmd_list(db: EISDatabase, args) -> int:
     if not rows:
         print("No measurements saved yet. Run:  python main.py --simulate")
         return 0
-    head = (f"{'#':>4}  {'Date / time':<19}  {'Battery':<12} {'Dev.ID':<6} {'Pts':>3}  "
-            f"{'Model':<15} {'Err %':>6} {'Rs mOhm':>8} {'Rct mOhm':>8} {'Temp C':>6}  Status")
+    head = (f"{'#':>4}  {'Date / time':<19}  {'Battery':<10} {'Pts':>3}  "
+            f"{'Model':<15} {'Err %':>6} {'Rs mOhm':>8} {'Rct mOhm':>8} {'Temp C':>6}  "
+            f"{'SOH %':>6} {'SOC %':>6} {'RUL':>5}  Status")
     print(head)
     print("-" * len(head))
     for r in rows:
-        print(f"{r.id:>4}  {to_local_time(r.measured_at):<19}  {(r.battery_name or '-')[:12]:<12} "
-              f"{(r.device_measurement_id or '-')[:6]:<6} {r.n_points:>3}  "
+        print(f"{r.id:>4}  {to_local_time(r.measured_at):<19}  {(r.battery_name or '-')[:10]:<10} "
+              f"{r.n_points:>3}  "
               f"{(r.model or '-')[:15]:<15} {fmt(r.rel_error_pct, '.2f'):>6} "
               f"{fmt(milli(r.fit_rs_ohm), '.2f'):>8} "
               f"{fmt(milli(r.fit_rct_ohm), '.2f'):>8} "
-              f"{fmt(r.temperature_c, '.1f'):>6}  {r.status}")
+              f"{fmt(r.temperature_c, '.1f'):>6}  "
+              f"{predicted(r, 'soh_percent', '.1f'):>6} {predicted(r, 'soc_percent', '.1f'):>6} "
+              f"{predicted(r, 'rul_cycles', '.0f'):>5}  {r.status}")
+    if any(r.approximate for r in rows):
+        print("\n~ = approximate: the battery does not look like the model's training data")
     print(f"\nShowing {len(rows)} of {total} measurement(s).  Details:  python history.py show <#>")
     return 0
 
@@ -111,6 +124,13 @@ def print_measurement(m: StoredMeasurement) -> None:
     for p in m.predictions:
         print(f"\nPrediction ({p['model_name']} {p['model_version']}): SOH {fmt(p['soh_percent'])} %, "
               f"SOC {fmt(p['soc_percent'])} %, RUL {fmt(p['rul_cycles'])} cycles")
+        details = p.get("details") or {}
+        if details.get("profile_name"):
+            print(f"  battery type: {details['profile_name']}")
+        approx = [d.get("label", k) for k, d in (details.get("predictions") or {}).items()
+                  if not d.get("reliable", True)]
+        if approx:
+            print(f"  APPROXIMATE (battery outside the training data): {', '.join(approx)}")
 
 
 def cmd_show(db: EISDatabase, args) -> int:

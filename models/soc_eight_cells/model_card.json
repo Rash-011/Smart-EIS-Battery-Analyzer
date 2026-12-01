@@ -1,0 +1,139 @@
+{
+  "name": "soc_eight_cells",
+  "version": "1.0.0",
+  "created_at": "2026-11-30T18:14:01+00:00",
+  "target": "soc_percent",
+  "target_label": "State of charge",
+  "unit": "%",
+  "feature_set": "esp32_5",
+  "feature_names": [
+    "re_1000Hz",
+    "negim_1000Hz",
+    "re_500Hz",
+    "negim_500Hz",
+    "re_100Hz",
+    "negim_100Hz",
+    "re_10Hz",
+    "negim_10Hz",
+    "re_1Hz",
+    "negim_1Hz"
+  ],
+  "frequencies_hz": [
+    1000.0,
+    500.0,
+    100.0,
+    10.0,
+    1.0
+  ],
+  "needs_temperature": false,
+  "model_type": "extra_trees",
+  "battery_profile": {
+    "id": "liion_16mohm",
+    "name": "Li-ion cell, ~16 mOhm (8-cell dataset)",
+    "description": "8 Li-ion cells (|Z| ~ 16 mOhm), EIS at SOC 0-100 %, aged to ~80 % SOH, temperature not recorded",
+    "chemistry": "not stated",
+    "form_factor": "not stated",
+    "nominal_capacity_ah": null,
+    "source": "Lithium-ion cells EIS dataset with fitting and degradation (Mendeley Data)"
+  },
+  "training_data": {
+    "dataset": "eight_cells",
+    "description": "8 Li-ion cells (|Z| ~ 16 mOhm), EIS at SOC 0-100 %, aged to ~80 % SOH, temperature not recorded",
+    "cells": [
+      "B01",
+      "B02",
+      "B03",
+      "B04",
+      "B05",
+      "B06",
+      "B07",
+      "B08"
+    ],
+    "n_samples": 500,
+    "target_range": [
+      0.0,
+      100.0
+    ],
+    "feature_ranges": {
+      "re_1000Hz": [
+        0.012360064636339124,
+        0.015878507785357925
+      ],
+      "negim_1000Hz": [
+        0.00021805198213275948,
+        0.0011201220469937013
+      ],
+      "re_500Hz": [
+        0.01297248679030014,
+        0.016720974556859513
+      ],
+      "negim_500Hz": [
+        0.0008069366623997247,
+        0.001977384786426744
+      ],
+      "re_100Hz": [
+        0.01435742026058332,
+        0.01927914753039192
+      ],
+      "negim_100Hz": [
+        0.0007799644730150387,
+        0.0029564087786565604
+      ],
+      "re_10Hz": [
+        0.014987860756636872,
+        0.024552198528926
+      ],
+      "negim_10Hz": [
+        0.0003076591567923259,
+        0.00561837155862323
+      ],
+      "re_1Hz": [
+        0.01541043317452037,
+        0.03816865395548768
+      ],
+      "negim_1Hz": [
+        0.0006521713474727971,
+        0.02848878069570733
+      ]
+    },
+    "feature_median": {
+      "re_1000Hz": 0.013615710583988656,
+      "negim_1000Hz": 0.0004121903128378593,
+      "re_500Hz": 0.014284692058462407,
+      "negim_500Hz": 0.0010737810664308177,
+      "re_100Hz": 0.016060516508859833,
+      "negim_100Hz": 0.0016764902907798226,
+      "re_10Hz": 0.018855209755159377,
+      "negim_10Hz": 0.002702423040957918,
+      "re_1Hz": 0.023723260648979505,
+      "negim_1Hz": 0.0025462036368074812
+    },
+    "feature_iqr": {
+      "re_1000Hz": 0.0009449360307841985,
+      "negim_1000Hz": 0.00020387508470801557,
+      "re_500Hz": 0.0010067290026411647,
+      "negim_500Hz": 0.000251325617333621,
+      "re_100Hz": 0.0012324184246722738,
+      "negim_100Hz": 0.00047659054706845633,
+      "re_10Hz": 0.002403165067124173,
+      "negim_10Hz": 0.002744069559176879,
+      "re_1Hz": 0.009838491718744222,
+      "negim_1Hz": 0.004090453288958418
+    }
+  },
+  "validation": {
+    "mae": 9.19381349206349,
+    "rmse": 13.896880828967841,
+    "r2": 0.8455013625803729,
+    "max_abs_err": 51.61805555555554,
+    "method": "leave-one-cell-out",
+    "worst_cell": "B05",
+    "worst_cell_mae": 15.28460758377425
+  },
+  "libraries": {
+    "python": "3.13.18",
+    "scikit-learn": "1.9.1",
+    "numpy": "2.5.3",
+    "joblib": "1.6.0"
+  }
+}

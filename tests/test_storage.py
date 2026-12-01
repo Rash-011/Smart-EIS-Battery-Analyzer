@@ -222,6 +222,22 @@ def test_predictions(db):
         db.save_prediction(999, model_name="x", model_version="1")
 
 
+def test_list_shows_which_predictions_are_approximate(db):
+    a, b, c = (db.save_measurement(measure(seed=i)) for i in range(3))
+    db.save_prediction(a, model_name="p", model_version="1", soh_percent=97.6, rul_cycles=194,
+                       details={"predictions": {"soh_percent": {"reliable": False},
+                                                "rul_cycles": {"reliable": False}}})
+    db.save_prediction(b, model_name="p", model_version="1", soh_percent=94.8, soc_percent=68,
+                       details={"predictions": {"soh_percent": {"reliable": True},
+                                                "soc_percent": {"reliable": True}}})
+    db.save_prediction(c, model_name="p", model_version="1", soh_percent=90,
+                       details=["not", "the", "usual", "format"])     # must not break the list
+    rows = {s.id: s for s in db.list_measurements()}
+    assert rows[a].approximate == ("soh_percent", "rul_cycles")
+    assert rows[b].approximate == () and rows[b].soc_percent == 68
+    assert rows[c].approximate == () and rows[c].soh_percent == 90
+
+
 def test_reference_values(db):
     mid = db.save_measurement(measure())
     db.set_reference_values(mid, soh_percent=93.0, cycle_count=120)

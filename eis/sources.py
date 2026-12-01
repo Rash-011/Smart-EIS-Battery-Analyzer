@@ -12,7 +12,9 @@ import math
 import random
 import time
 from collections import deque
-from typing import Deque, Optional, Sequence
+from typing import Deque, Optional, Sequence, Tuple
+
+import numpy as np
 
 
 class RealSerialSource:
@@ -57,6 +59,8 @@ class SimulatedESP32:
          Z(w) = Rs + Rct / (1 + j*w*Rct*Cdl)
     cpe_n < 1 gives a depressed semicircle (Cdl then acts as the CPE "Q");
     sigma > 0 adds a Warburg diffusion tail at low frequency.
+    spectrum=(frequencies, z) replays a REAL measured battery instead of the circuit
+    (values between measured frequencies are interpolated) - see samples/.
     V is produced as V = Z * I so the backend can recover Z = V / I.
     """
 
@@ -73,8 +77,18 @@ class SimulatedESP32:
         delay_s: float = 0.15,      # pause between points, like a real sweep
         inject_bad_line: bool = False,
         seed: Optional[int] = None,
+        spectrum: Optional[Tuple[Sequence[float], Sequence[complex]]] = None,
+        battery_voltage_v: float = 3.7,
+        temperature_c: Optional[float] = 28.5,
     ):
         self.frequencies = list(frequencies)
+        self.battery_voltage_v, self.temperature_c = battery_voltage_v, temperature_c
+        self._spectrum = None
+        if spectrum is not None:
+            from .features import interpolate        # same interpolation as the ML features
+            f, z = (np.asarray(a) for a in spectrum)
+            self._spectrum = (np.asarray(f, float), np.asarray(z, complex), interpolate)
+            interpolate(*self._spectrum[:2], self.frequencies)  # ValueError if not covered
         self.rs, self.rct, self.cdl, self.i_amp = rs, rct, cdl, i_amp
         self.cpe_n, self.sigma = cpe_n, sigma
         self.noise = noise
@@ -111,6 +125,9 @@ class SimulatedESP32:
 
     def impedance(self, frequency_hz: float) -> complex:
         """True (noise-free) impedance of the simulated battery."""
+        if self._spectrum is not None:
+            f, z, interpolate = self._spectrum
+            return complex(interpolate(f, z, [frequency_hz])[0])
         w = 2 * math.pi * frequency_hz
         zw = self.sigma * (1 - 1j) / math.sqrt(w)
         return self.rs + 1 / (self.cdl * (1j * w) ** self.cpe_n + 1 / (self.rct + zw))
@@ -130,8 +147,8 @@ class SimulatedESP32:
                 "frequency_hz": f,
                 "v_real": voltage.real, "v_imag": voltage.imag,
                 "i_real": current.real, "i_imag": current.imag,
-                "battery_voltage_v": 3.7,
-                "temperature_c": 28.5,
+                "battery_voltage_v": self.battery_voltage_v,
+                "temperature_c": self.temperature_c,
             }))
             if self.inject_bad_line and i == 1:
                 lines.append("ets Jun  8 2016 00:22:57 <garbage>")
