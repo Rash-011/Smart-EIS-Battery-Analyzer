@@ -162,6 +162,10 @@ class ModelBundle:
         """Feature vector in the order the model expects. ValueError if not possible."""
         feats = make_features(np.asarray(frequency_hz, float), np.asarray(z, complex),
                               self.card["feature_set"], temperature_c)
+        return self.vector(feats)
+
+    def vector(self, feats: Dict[str, float]) -> np.ndarray:
+        """Pick this model's features (in its order) from a make_features() dictionary."""
         names = self.card["feature_names"]
         missing = [n for n in names if n not in feats]
         if missing:
@@ -331,12 +335,22 @@ class PredictionService:
             report.warnings.append(f"cannot predict: {exc}")
             return report
 
-        # 1. features for every model (models of one profile may use different feature sets)
+        # 1. features for every model (models of one profile may use different feature sets).
+        #    Each feature set is computed once: "esp32_5_analysis" runs the circuit fit.
         usable: Dict[str, List[tuple]] = {}
         failures: Dict[str, List[str]] = {}
+        computed: Dict[str, Any] = {}           # feature set -> features dict or the error
         for b in self.bundles:
+            fs = b.card["feature_set"]
+            if fs not in computed:
+                try:
+                    computed[fs] = make_features(frequency_hz, z, fs, temperature_c)
+                except ValueError as exc:
+                    computed[fs] = exc
             try:
-                x = b.features(frequency_hz, z, temperature_c)
+                if isinstance(computed[fs], Exception):
+                    raise computed[fs]
+                x = b.vector(computed[fs])
             except ValueError as exc:
                 reasons = failures.setdefault(b.profile_id, [])
                 if str(exc) not in reasons:
@@ -397,3 +411,15 @@ class PredictionService:
         if missing and report.predictions:
             report.warnings.append(f"no model for {', '.join(missing)} with this battery type")
         return report
+
+
+def save_report(database, measurement_id: int, report: PredictionReport) -> Optional[int]:
+    """Store a prediction report with its measurement (EISDatabase). None if it is empty."""
+    if not report.predictions:
+        return None
+    return database.save_prediction(
+        measurement_id, model_name=report.profile_id or "-", model_version=report.model_version,
+        soh_percent=report.soh.value if report.soh else None,
+        soc_percent=report.soc.value if report.soc else None,
+        rul_cycles=report.rul.value if report.rul else None,
+        details=report.to_dict())

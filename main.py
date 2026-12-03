@@ -40,7 +40,7 @@ from eis.circuits import MODELS
 from eis.plotting import open_file
 from eis.storage import DatabaseError, EISDatabase, utc_now
 from eis.impedance import ImpedancePoint
-from eis.prediction import PredictionReport, PredictionService
+from eis.prediction import PredictionReport, PredictionService, save_report
 from eis.samples import SampleSpectrum, load_spectrum_csv
 from eis.sources import RealSerialSource, SimulatedESP32
 
@@ -279,13 +279,8 @@ def main() -> int:
             mid = database.save_measurement(result, analysis, battery_id=battery_id,
                                             source=source_label, notes=args.note,
                                             measured_at=started_at)
-            if report is not None and report.predictions:
-                database.save_prediction(
-                    mid, model_name=report.profile_id, model_version=report.model_version,
-                    soh_percent=report.soh.value if report.soh else None,
-                    soc_percent=report.soc.value if report.soc else None,
-                    rul_cycles=report.rul.value if report.rul else None,
-                    details=report.to_dict())
+            if report is not None:
+                save_report(database, mid, report)
             print(f"\nSaved as measurement #{mid} in {database.path}")
         except (DatabaseError, sqlite3.Error, OSError, ValueError) as exc:
             print(f"\nCould not save to the database: {exc}", file=sys.stderr)

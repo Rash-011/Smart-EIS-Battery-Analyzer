@@ -21,6 +21,7 @@ import json
 import os
 import sqlite3
 import sys
+import time
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -34,6 +35,7 @@ from .impedance import ImpedancePoint
 
 APP_DIR_NAME = "EISAnalyzer"
 DB_FILE_NAME = "eis_database.db"
+LOCK_WAIT_S = 10.0           # how long to wait for another connection's lock
 
 
 class DatabaseError(RuntimeError):
@@ -258,6 +260,30 @@ def _num(x: Optional[float]) -> Optional[float]:
     return x if x == x and x not in (float("inf"), float("-inf")) else None
 
 
+def _enable_wal(conn: sqlite3.Connection) -> None:
+    """Switch the database to WAL mode (readers then never block the writer).
+
+    WAL mode is stored in the database file, so it only has to be switched on once.
+    The switch needs a short exclusive lock, and SQLite does NOT wait for it (the busy
+    timeout does not apply): if another connection is busy at that moment it fails at
+    once with "database is locked". So: skip it when WAL is already on, otherwise retry
+    for a while. WAL only makes the app faster - if it still cannot be switched on, the
+    database works without it and the next start tries again."""
+    deadline = time.monotonic() + LOCK_WAIT_S
+    while True:
+        try:
+            if conn.execute("PRAGMA journal_mode").fetchone()[0].lower() == "wal":
+                return
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as exc:
+            if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                raise
+            if time.monotonic() > deadline:
+                return
+            time.sleep(0.05)
+
+
 class EISDatabase:
     def __init__(self, path: Union[str, Path, None] = None):
         self.path = Path(path) if path is not None else default_db_path()
@@ -270,7 +296,7 @@ class EISDatabase:
     # -- connection handling
     @contextmanager
     def _connect(self) -> Iterator[sqlite3.Connection]:
-        conn = sqlite3.connect(self.path, timeout=10.0)
+        conn = sqlite3.connect(self.path, timeout=LOCK_WAIT_S)
         try:
             conn.row_factory = sqlite3.Row
             conn.execute("PRAGMA foreign_keys = ON")  # needed for ON DELETE CASCADE
@@ -283,9 +309,9 @@ class EISDatabase:
         """Create the tables, or upgrade an older database, inside ONE locked transaction.
         BEGIN IMMEDIATE takes the write lock first, so if two parts of the app open a new
         database at the same moment, the second one waits and then sees it is up to date."""
-        conn = sqlite3.connect(self.path, timeout=10.0, isolation_level=None)  # manual transactions
+        conn = sqlite3.connect(self.path, timeout=LOCK_WAIT_S, isolation_level=None)  # manual transactions
         try:
-            conn.execute("PRAGMA journal_mode = WAL")  # readers don't block the writer
+            _enable_wal(conn)
             conn.execute("BEGIN IMMEDIATE")
             try:
                 version = conn.execute("PRAGMA user_version").fetchone()[0]

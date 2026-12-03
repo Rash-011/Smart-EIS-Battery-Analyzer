@@ -6,6 +6,7 @@
     python history.py show 3 --show           # ... and open its Nyquist/Bode plot
     python history.py export 3 m3.csv         # points of #3 -> CSV (Excel)
     python history.py export-all all.csv      # one row per measurement (ML training table)
+    python history.py report 3 report.pdf     # PDF battery health report of #3
     python history.py label 3 --soh 92.5      # store a KNOWN SOH/SOC/RUL for ML training
     python history.py label 3 --clear         # remove the known values again
     python history.py delete 3
@@ -169,6 +170,21 @@ def cmd_export(db: EISDatabase, args) -> int:
     return 0
 
 
+def cmd_report(db: EISDatabase, args) -> int:
+    from eis.report import ReportError, create_report
+    path = args.file or f"battery_report_{args.id}.pdf"
+    try:
+        create_report(db, args.id, path)
+    except ReportError as exc:
+        print(exc)
+        return 1
+    print(f"Saved PDF report of measurement #{args.id} to {os.path.abspath(path)}")
+    if args.open:
+        from eis.plotting import open_file
+        open_file(path)
+    return 0
+
+
 def cmd_export_all(db: EISDatabase, args) -> int:
     battery_id = None
     if args.battery:
@@ -260,6 +276,12 @@ def main(argv=None) -> int:
     p.add_argument("id", type=int)
     p.add_argument("file")
     p.set_defaults(func=cmd_export)
+
+    p = sub.add_parser("report", help="PDF battery health report of one measurement")
+    p.add_argument("id", type=int)
+    p.add_argument("file", nargs="?", help="PDF file (default battery_report_<id>.pdf)")
+    p.add_argument("--open", action="store_true", help="open the PDF afterwards")
+    p.set_defaults(func=cmd_report)
 
     p = sub.add_parser("export-all", help="export all measurements + features to one CSV")
     p.add_argument("file")

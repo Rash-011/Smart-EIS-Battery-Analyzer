@@ -1,15 +1,18 @@
-# EIS Analyzer (Step 1 – 5)
+# EIS Analyzer (Step 1 – 6)
 
-ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → ML predictions (SOH / SOC / RUL) → SQLite database → PySide6 desktop UI
+ESP32 → USB Serial (JSON) → Python → Impedance (Z = V / I) → EIS analysis → ML predictions (SOH / SOC / RUL) → SQLite database → PySide6 dashboard + PDF battery report
 
 ## Folder structure
 ```
 eis_milestone1/
 ├── app.py                   # Step 5: desktop app  (python app.py)
-├── ui/                      # Step 5: PySide6 UI
-│   ├── main_window.py       #   window: source, Start/Stop, live plots, points table
-│   ├── worker.py            #   measurement in a background thread (Qt signals)
-│   └── plots.py             #   live Nyquist + Bode plots (pyqtgraph)
+├── ui/                      # Step 5–6: PySide6 UI
+│   ├── main_window.py       #   sidebar + Dashboard page (cards, live plots, PDF button)
+│   ├── history_page.py      #   History page (list, SOH trend, open / PDF / delete)
+│   ├── worker.py            #   measure → analyse → predict → save, in a background thread
+│   ├── plots.py             #   live Nyquist + Bode plots + fitted curve (pyqtgraph)
+│   ├── widgets.py           #   cards, ring gauges, badges
+│   └── theme.py             #   dark / light theme
 ├── main.py                  # measure + analyse + save (CLI)
 ├── history.py               # Step 3: saved measurements බලන්න / export / delete
 ├── ml_training/             # Step 4: datasets → features → models (app එකෙන් වෙනම)
@@ -28,12 +31,15 @@ eis_milestone1/
 │   ├── storage.py           # Step 3: SQLite database (EISDatabase)
 │   ├── features.py          # Step 4: spectrum → ML features (training + app + Colab එකම code)
 │   ├── prediction.py        # Step 4: PredictionService – models load කරලා SOH/SOC/RUL
+│   ├── health.py            # Step 6: SOH → Good / Ageing / Replace + සරල පැහැදිලි කිරීම
+│   ├── report.py            # Step 6: PDF battery health report (reportlab + matplotlib)
 │   └── samples.py           # Step 4: spectrum CSV files read/write
 ├── tests/test_milestone1.py # Step 1 tests
 ├── tests/test_analysis.py   # Step 2 tests
 ├── tests/test_storage.py    # Step 3 tests
 ├── tests/test_ml_features.py, tests/test_prediction.py   # Step 4 tests
 ├── tests/test_ui.py         # Step 5 tests (pytest-qt)
+├── tests/test_dashboard.py, tests/test_report.py   # Step 6 tests
 ├── tests/conftest.py        # tests වලට වෙනම temporary database එකක්
 └── esp32_firmware/eis_sim_sender/eis_sim_sender.ino
 ```
@@ -212,8 +218,31 @@ python app.py
   Worker එක widgets අල්ලන්නේ නැහැ – Qt signals (`point`, `finished`, `cancelled`, `failed`, `done`) විතරක් යවනවා.
 - Impedance ඔක්කොම **mΩ** වලින් (Nyquist axes දෙකම එකම unit එක – semicircle එක හරි හැඩෙන් පේනවා).
 
+## Step 6 – Dashboard + PDF battery report
+```
+pip install -r requirements.txt          # reportlab අලුතෙන් (PDF)
+python app.py
+```
+**Dashboard page**
+- **State of health** ring – ≥ 90 % *Good* (කොළ), 80–90 % *Ageing* (තැඹිලි), < 80 % *Replace* (රතු) + typical error.
+- **State of charge** ring, **Remaining useful life** (cycles to 80 %) – ඒ battery වර්ගයට model එකක් නැත්නම් "No model".
+- **Battery** card – model එක හඳුනාගත්ත battery වර්ගය, *✓ Matches training data* හෝ *⚠ Approximate*, voltage, temperature.
+- Nyquist + Bode – measured points (නිල්), fitted equivalent circuit (තැඹිලි); යටින් circuit analysis සහ points table.
+- **Battery** නම දැම්මොත් එකම battery එකේ measurements එකතු වෙලා health history එකක් හැදෙනවා.
+- සම්පූර්ණ වුණ හැම measurement එකක්ම analysis + prediction එක්ක **automatically save** වෙනවා (Stop කළ ඒවා save වෙන්නේ නැහැ).
+- **⬇ Download PDF report** → *Battery Health Report* (පිටු 2): SOH/SOC/RUL summary සහ සරල අදහස, battery විස්තර,
+  Nyquist/Bode graphs, circuit analysis, ඒ battery එකේ SOH history graph එක, measured data, method + disclaimer.
+  Default ලෙස *Documents* folder එකට save වෙලා open වෙනවා.
+
+**History page** – save වුණ measurements, battery එකෙන් filter කිරීම, **SOH trend** graph,
+*Open in dashboard* (double-click), *PDF report*, *Delete*.
+
+Sidebar එකේ **☀ / ☾** – light / dark theme (ඊළඟ පාරත් මතක තියාගන්නවා).
+
+Command line එකෙනුත් PDF: `python history.py report 3 report.pdf`
+
 ## Validation fix (Step 2)
 ESP32 එකෙන් `NaN` / `Infinity` values ආවොත් දැන් validation එකේදීම reject වෙනවා (කලින් ඒවා pass වුණා).
 
 ## ඊළඟ step
-Step 6 – Full UI integration: analysis results + fitted curve, SOH / SOC / RUL cards, database save, history tab, export.
+Step 7 – Real ESP32 hardware + Windows installer (.exe).

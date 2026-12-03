@@ -80,21 +80,26 @@ def test_not_a_database_file_gives_clear_error(tmp_path):
 
 
 def test_opening_same_new_database_from_many_threads(tmp_path):
-    path, errors = tmp_path / "race.db", []
+    """8 threads open the same NEW database at once - repeated, because the race (the WAL
+    switch failing with 'database is locked') only showed up now and then."""
+    for attempt in range(25):
+        path, errors = tmp_path / f"race{attempt}.db", []
 
-    def open_db():
-        try:
-            EISDatabase(path)
-        except Exception as exc:  # noqa: BLE001 - collect anything
-            errors.append(exc)
+        def open_db():
+            try:
+                EISDatabase(path)
+            except Exception as exc:  # noqa: BLE001 - collect anything
+                errors.append(exc)
 
-    threads = [threading.Thread(target=open_db) for _ in range(8)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert errors == []
-    assert EISDatabase(path).schema_version == SCHEMA_VERSION
+        threads = [threading.Thread(target=open_db) for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert errors == [], f"attempt {attempt}"
+        assert EISDatabase(path).schema_version == SCHEMA_VERSION
+        with sqlite3.connect(path) as conn:                   # WAL really switched on
+            assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
 
 
 def test_default_path(monkeypatch, tmp_path):

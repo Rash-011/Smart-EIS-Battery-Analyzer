@@ -465,3 +465,16 @@ def _clean(obj):
 
 
 json_safe = _clean  # public name, used by the database (Step 3)
+
+
+def fit_curve_from_dict(fit: Optional[dict], frequency_hz) -> Optional[np.ndarray]:
+    """Impedance of a SAVED fit (FitResult.to_dict(), e.g. from the database) at the given
+    frequencies - used to redraw the fitted curve of an old measurement. None if unusable."""
+    if not fit or fit.get("model") not in MODELS or not fit.get("params"):
+        return None
+    try:
+        z = MODELS[fit["model"]].impedance(list(fit["params"].values()),
+                                           np.asarray(frequency_hz, dtype=float))
+    except (TypeError, ValueError):
+        return None
+    return z if np.all(np.isfinite(z)) else None
